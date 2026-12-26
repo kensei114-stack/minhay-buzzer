@@ -1,0 +1,145 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>みんはや早押し</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f9;color:#172033;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;text-align:center}
+main{max-width:520px;margin:auto;padding:24px 18px}
+h1{font-size:28px;margin:20px 0 8px}
+.sub{color:#687386;margin-bottom:25px}
+input{width:100%;padding:16px;margin:7px 0;border:1px solid #ccd3df;border-radius:12px;font-size:17px}
+button{border:0;border-radius:13px;padding:16px;font-size:17px;font-weight:bold;background:#e2e7ef;color:#172033;margin:7px;cursor:pointer}
+.primary{background:#2563eb;color:white}
+.buzz{width:100%;height:190px;border-radius:30px;background:#e33445;color:white;font-size:42px;margin:25px 0}
+.buzz:disabled{background:#9ca3af}
+.panel{background:white;padding:20px;border-radius:18px;margin:15px 0;box-shadow:0 2px 12px #0000000c}
+.hidden{display:none}
+.status{font-size:22px;font-weight:bold;margin:20px 0;min-height:55px}
+.room{font-size:30px;font-weight:bold;letter-spacing:4px}
+.players{line-height:2;font-size:17px}
+.small{font-size:13px;color:#687386}
+</style>
+</head>
+<body>
+<main>
+<h1>みんはや早押し</h1>
+<div class="sub">みんなでオンライン早押しクイズ</div>
+
+<section id="entry" class="panel">
+<h2>参加する</h2>
+<input id="name" placeholder="あなたの名前" maxlength="12">
+<button class="primary" onclick="createRoom()">ルームを作る（司会）</button>
+<hr>
+<input id="code" placeholder="ルームコード" maxlength="6">
+<button onclick="joinRoom()">ルームに参加する</button>
+<div id="error" style="color:#dc2626"></div>
+</section>
+
+<section id="game" class="hidden">
+<div class="panel">
+<div class="small">ルームコード</div>
+<div class="room" id="roomCode"></div>
+<div class="players" id="players"></div>
+</div>
+
+<div class="panel">
+<div class="small" id="question">第1問</div>
+<div class="status" id="status">司会の開始を待っています</div>
+</div>
+
+<section id="playerPanel" class="hidden">
+<button class="buzz" id="buzzButton" onclick="buzz()" disabled>早押し！</button>
+<div class="small">受付開始後にボタンを押してください</div>
+</section>
+
+<section id="hostPanel" class="panel hidden">
+<h2>司会者メニュー</h2>
+<button class="primary" style="width:90%" onclick="action('open')">早押し受付開始</button>
+<button style="width:90%" onclick="action('reset')">回答権をリセット</button>
+<button style="width:90%" onclick="action('next')">次の問題へ</button>
+<hr>
+<button style="width:90%;background:#f59e0b;color:white" onclick="changeHost()">司会を交代</button>
+<div class="small">交代すると次の参加者が司会になります</div>
+</section>
+</section>
+</main>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket=io();
+let isHost=false;
+let room='';
+
+const $=id=>document.getElementById(id);
+
+function showError(msg){$('error').textContent=msg||''}
+
+function createRoom(){
+ const name=$('name').value.trim();
+ showError('');
+ socket.emit('createRoom',{name},res=>{
+  if(!res.ok)return showError(res.error);
+  room=res.code;
+  enterGame();
+ });
+}
+
+function joinRoom(){
+ const name=$('name').value.trim();
+ const code=$('code').value.trim().toUpperCase();
+ showError('');
+ socket.emit('joinRoom',{name,code},res=>{
+  if(!res.ok)return showError(res.error);
+  room=code;
+  enterGame();
+ });
+}
+
+function enterGame(){
+ $('entry').classList.add('hidden');
+ $('game').classList.remove('hidden');
+ $('roomCode').textContent=room;
+}
+
+function action(type){
+ socket.emit('hostAction',{type});
+}
+
+function buzz(){
+ socket.emit('buzz');
+}
+
+function changeHost(){
+ if(confirm('次の参加者に司会を交代しますか？')){
+  action('changeHost');
+ }
+}
+
+socket.on('state',s=>{
+ isHost=s.hostId===socket.id;
+ $('question').textContent='第'+s.questionNo+'問';
+ $('status').textContent=s.statusText;
+ $('players').innerHTML=s.players.map(p=>
+  '<div>'+escapeHTML(p.name)+(p.id===s.hostId?'（司会）':'')+(p.id===s.buzzedBy?' 🏆':'')+'</div>'
+ ).join('');
+ $('hostPanel').classList.toggle('hidden',!isHost);
+ $('playerPanel').classList.toggle('hidden',isHost);
+ $('buzzButton').disabled=s.phase!=='open'||!!s.buzzedBy;
+});
+
+function escapeHTML(str){
+ return String(str).replace(/[&<>"']/g,c=>({
+  '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+ }[c]));
+}
+
+socket.on('connect_error',()=>{
+ showError('サーバーに接続できません。時間をおいて再接続してください。');
+});
+</script>
+</body>
+</html>
